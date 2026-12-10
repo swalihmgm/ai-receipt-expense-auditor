@@ -2,6 +2,10 @@
 
 **Audit-grade personal finance intelligence — multimodal receipt & UPI SMS extraction, human-in-the-loop verification, cashflow & debt ledger, AI anomaly auditing, and real-time Google Sheets sync.**
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-VeriLedger_AI-059669?style=for-the-badge&logo=vercel&logoColor=white)](https://ai-receipt-expense-auditor.vercel.app/)
+
+> **Live Application:** [https://ai-receipt-expense-auditor.vercel.app](https://ai-receipt-expense-auditor.vercel.app/)
+
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![Django DRF](https://img.shields.io/badge/Django_DRF-6.1-092E20?logo=django&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
