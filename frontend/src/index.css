@@ -778,6 +778,35 @@ textarea {
   padding: 28px 26px;
 }
 
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: var(--border-hairline);
+}
+
+.mobile-only-sync {
+  margin-bottom: 14px;
+}
+
+@media (min-width: 768px) {
+  .mobile-only-sync {
+    display: none;
+  }
+}
+
 /* Upload & Split Staging Workspace */
 .segmented-tabs {
   display: inline-grid;

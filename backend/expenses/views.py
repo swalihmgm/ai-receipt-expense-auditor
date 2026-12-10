@@ -23,6 +23,7 @@ from .serializers import (
 )
 from .services.ai_auditor import AuditGenerationError, generate_monthly_audit
 from .services.ai_extractor import ReceiptExtractionError, extract_receipt_data
+from .services.google_sheets import sync_debt_to_sheet
 
 MONTH_PATTERN = re.compile(r'^(\d{4})-(0[1-9]|1[0-2])$')
 MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024
@@ -308,6 +309,9 @@ class DebtRecordViewSet(viewsets.ModelViewSet):
             else:
                 debt.status = DebtRecord.Status.PARTIAL
             debt.save(update_fields=['settled_amount', 'status'])
+
+        if hasattr(request.user, 'google_integration') and request.user.google_integration.sync_enabled:
+            sync_debt_to_sheet(debt)
 
         return Response(DebtRecordSerializer(debt).data, status=status.HTTP_200_OK)
 

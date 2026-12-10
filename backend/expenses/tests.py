@@ -28,6 +28,12 @@ from .services.ai_extractor import (
     ReceiptExtractionSchema,
     extract_receipt_data,
 )
+from .services.google_sheets import (
+    _get_gspread_client,
+    create_user_ledger_sheet,
+    sync_expense_to_sheet,
+)
+from users.models import UserGoogleIntegration
 
 User = get_user_model()
 
@@ -791,3 +797,134 @@ class IncomeAndDebtAPITests(APITestCase):
         # Expense summary endpoint returns matching cashflow fields
         exp_summary = self.client.get(self.expense_summary_url, {'month': '2026-12'})
         self.assertEqual(Decimal(str(exp_summary.data['total_lent_open'])), Decimal('0.00'))
+
+
+class GoogleSheetsSyncTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='alice', email='alice@example.com', password='password123'
+        )
+        self.integration = UserGoogleIntegration.objects.create(
+            user=self.user,
+            google_email='alice@gmail.com',
+            access_token='token-1',
+            refresh_token='refresh-1',
+            spreadsheet_id='sheet-123',
+            spreadsheet_url='https://docs.google.com/spreadsheets/d/sheet-123',
+            sync_enabled=True,
+        )
+
+    @patch('expenses.services.google_sheets.gspread.authorize')
+    def test_create_user_ledger_sheet_configures_three_tabs(self, mock_authorize):
+        mock_client = MagicMock()
+        mock_authorize.return_value = mock_client
+
+        expenses_ws = MagicMock()
+        income_ws = MagicMock()
+        debts_ws = MagicMock()
+        spreadsheet = MagicMock()
+        spreadsheet.id = 'new-sheet-id'
+        spreadsheet.url = 'https://docs.google.com/spreadsheets/d/new-sheet-id'
+        spreadsheet.sheet1 = expenses_ws
+        spreadsheet.add_worksheet.side_effect = [income_ws, debts_ws]
+        mock_client.create.return_value = spreadsheet
+
+        url = create_user_ledger_sheet(self.integration)
+        self.assertEqual(url, spreadsheet.url)
+        expenses_ws.update_title.assert_called_once_with('Expenses')
+        expenses_ws.format.assert_called_once_with('A1:I1', {'textFormat': {'bold': True}})
+        income_ws.format.assert_called_once_with('A1:G1', {'textFormat': {'bold': True}})
+        debts_ws.format.assert_called_once_with('A1:K1', {'textFormat': {'bold': True}})
+
+    @patch('expenses.services.google_sheets.gspread.authorize')
+    @patch('expenses.services.google_sheets.Credentials')
+    def test_expired_credentials_refresh_and_persist(self, mock_creds_cls, mock_authorize):
+        mock_creds = MagicMock()
+        mock_creds.expired = True
+        mock_creds.refresh_token = 'refresh-1'
+        mock_creds.token = 'refreshed-access-token'
+        mock_creds.expiry = None
+        mock_creds_cls.return_value = mock_creds
+
+        _get_gspread_client(self.integration)
+        mock_creds.refresh.assert_called_once()
+        self.integration.refresh_from_db()
+        self.assertEqual(self.integration.access_token, 'refreshed-access-token')
+        mock_authorize.assert_called_once_with(mock_creds)
+
+    @patch('expenses.services.google_sheets.gspread.authorize')
+    def test_non_blocking_sync_on_google_failure(self, mock_authorize):
+        mock_authorize.side_effect = RuntimeError('Google Sheets outage')
+        self.client.force_authenticate(user=self.user)
+
+        exp_resp = self.client.post(
+            reverse('expense-list'),
+            {
+                'merchant': 'Fresh Mart',
+                'amount': '120.00',
+                'category': 'Groceries',
+                'date': '2026-12-01',
+                'items': [{'name': 'Milk', 'quantity': 2, 'unit_price': '60.00'}],
+            },
+            format='json',
+        )
+        self.assertEqual(exp_resp.status_code, status.HTTP_201_CREATED)
+
+        inc_resp = self.client.post(
+            reverse('income-list'),
+            {
+                'source': 'Bonus',
+                'amount': '5000.00',
+                'category': 'Salary',
+                'date': '2026-12-01',
+            },
+            format='json',
+        )
+        self.assertEqual(inc_resp.status_code, status.HTTP_201_CREATED)
+
+        debt_resp = self.client.post(
+            reverse('debt-list'),
+            {
+                'direction': 'LENT',
+                'counterparty': 'Aman',
+                'amount': '1000.00',
+                'date': '2026-12-01',
+            },
+            format='json',
+        )
+        self.assertEqual(debt_resp.status_code, status.HTTP_201_CREATED)
+
+        settle_resp = self.client.post(
+            reverse('debt-settle', args=[debt_resp.data['id']]),
+            {},
+            format='json',
+        )
+        self.assertEqual(settle_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(settle_resp.data['status'], 'SETTLED')
+
+    @patch('expenses.services.google_sheets.gspread.authorize')
+    def test_sync_skipped_when_disabled_and_runs_when_enabled(self, mock_authorize):
+        mock_client = MagicMock()
+        mock_ws = MagicMock()
+        mock_client.open_by_key.return_value.worksheet.return_value = mock_ws
+        mock_authorize.return_value = mock_client
+
+        expense = Expense.objects.create(
+            user=self.user,
+            merchant='Cafe',
+            amount=Decimal('250.00'),
+            category='Food',
+            date=date(2026, 12, 1),
+        )
+
+        self.integration.sync_enabled = False
+        self.integration.save(update_fields=['sync_enabled'])
+        sync_expense_to_sheet(expense)
+        mock_ws.append_row.assert_not_called()
+
+        self.integration.sync_enabled = True
+        self.integration.save(update_fields=['sync_enabled'])
+        sync_expense_to_sheet(expense)
+        mock_ws.append_row.assert_called_once()
+        self.integration.refresh_from_db()
+        self.assertIsNotNone(self.integration.last_synced_at)

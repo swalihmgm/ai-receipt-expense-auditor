@@ -2,6 +2,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import BrandLogo from '../components/BrandLogo';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { useAuth } from '../context/useAuth';
 import { extractApiError } from '../utils/formatters';
 
@@ -170,6 +171,12 @@ export default function Register() {
             <span>{submitting ? 'Creating account...' : 'Create account'}</span>
           </button>
         </form>
+
+        <div className="auth-divider">
+          <span>or</span>
+        </div>
+
+        <GoogleSignInButton onError={setServerError} />
 
         <p style={{ margin: '18px 0 0', textAlign: 'center', fontSize: '13px', color: '#475569' }}>
           Already have an account?{' '}

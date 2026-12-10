@@ -95,7 +95,7 @@ export default function UploadReceipt() {
 
       setStagedResult({
         receiptId: response.data.receipt_id,
-        imageUrl: response.data.image_url || previewUrl || null,
+        imageUrl: previewUrl || response.data.image_url || null,
         rawText: mode === 'sms' ? rawText.trim() : null,
         extractedData: response.data.extracted_data,
       });

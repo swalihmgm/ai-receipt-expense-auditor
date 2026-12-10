@@ -2,6 +2,7 @@ import { ArrowLeftRight, LayoutDashboard, LogOut, ScanLine, ShieldAlert, User } 
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import BrandLogo from './BrandLogo';
+import GoogleSyncBadge from './GoogleSyncBadge';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -46,6 +47,8 @@ export default function Layout() {
         </div>
 
         <div className="sidebar-footer">
+          <GoogleSyncBadge />
+
           <div
             style={{
               display: 'flex',
@@ -116,6 +119,9 @@ export default function Layout() {
 
       {/* Main Workspace */}
       <main className="main-content">
+        <div className="mobile-only-sync">
+          <GoogleSyncBadge compact />
+        </div>
         <Outlet />
       </main>
 

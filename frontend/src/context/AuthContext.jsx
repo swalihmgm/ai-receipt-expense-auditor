@@ -44,15 +44,25 @@ export function AuthProvider({ children }) {
     [login],
   );
 
+  const completeGoogleLogin = useCallback(({ access, refresh, user: googleUser }) => {
+    authStorage.setTokens({ access, refresh });
+    if (googleUser) {
+      authStorage.setUser(googleUser);
+      setUser(googleUser);
+    }
+    setIsAuthenticated(true);
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
       isAuthenticated,
       login,
       register,
+      completeGoogleLogin,
       logout,
     }),
-    [user, isAuthenticated, login, register, logout],
+    [user, isAuthenticated, login, register, completeGoogleLogin, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

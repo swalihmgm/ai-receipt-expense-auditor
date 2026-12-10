@@ -4,6 +4,15 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import AuditReport, DebtRecord, Expense, ExpenseItem, Income
+from .services.google_sheets import (
+    sync_debt_to_sheet,
+    sync_expense_to_sheet,
+    sync_income_to_sheet,
+)
+
+
+def _should_sync_to_google(user) -> bool:
+    return bool(user and hasattr(user, 'google_integration') and user.google_integration.sync_enabled)
 
 
 class ExpenseItemSerializer(serializers.ModelSerializer):
@@ -62,14 +71,16 @@ class ExpenseSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('You do not own this receipt upload.')
         return receipt
 
-    @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop('items', [])
-        expense = Expense.objects.create(**validated_data)
-        if items_data:
-            ExpenseItem.objects.bulk_create(
-                [ExpenseItem(expense=expense, **item) for item in items_data]
-            )
+        with transaction.atomic():
+            expense = Expense.objects.create(**validated_data)
+            if items_data:
+                ExpenseItem.objects.bulk_create(
+                    [ExpenseItem(expense=expense, **item) for item in items_data]
+                )
+        if _should_sync_to_google(expense.user):
+            sync_expense_to_sheet(expense)
         return expense
 
     @transaction.atomic
@@ -119,6 +130,12 @@ class IncomeSerializer(serializers.ModelSerializer):
             'created_at',
         )
         read_only_fields = ('id', 'created_at')
+
+    def create(self, validated_data):
+        income = super().create(validated_data)
+        if _should_sync_to_google(income.user):
+            sync_income_to_sheet(income)
+        return income
 
 
 class DebtRecordSerializer(serializers.ModelSerializer):
@@ -181,7 +198,10 @@ class DebtRecordSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         self._sync_status(validated_data)
-        return super().create(validated_data)
+        debt = super().create(validated_data)
+        if _should_sync_to_google(debt.user):
+            sync_debt_to_sheet(debt)
+        return debt
 
     def update(self, instance, validated_data):
         self._sync_status(validated_data, instance=instance)
